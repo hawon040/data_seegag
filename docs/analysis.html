@@ -8,12 +8,19 @@
 <link rel="stylesheet" href="assets/site.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="data.js"></script><script src="assets/map.js"></script><script src="assets/site.js"></script>
+<style>
+.subchips{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px}
+.subchip{background:none;border:1px solid #3A3C40;color:var(--mut);border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer}
+.subchip.on{border-color:var(--ac);color:var(--ac);background:#10242B}
+.statrow{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--mut);font-family:'Space Grotesk','Noto Sans KR',sans-serif}
+.statrow span b{color:var(--fg);font-weight:600}
+</style>
 </head>
 <body>
 <header id="hdr"></header>
 <main class="wrap">
 <div class="crumb"><a href="index.html">홈</a> / 분석</div>
-<div class="ph"><p class="eyebrow">Analysis</p><h1>얼마나, 어디로</h1><p>변화의 크기와 방향을 더 자세히 봅니다. 작물을 고르면 그래프가 바뀝니다.</p></div>
+<div class="ph"><p class="eyebrow">Analysis</p><h1>얼마나, 어디로</h1><p>시도별 추이에서 한 걸음 더 들어가 시군구 내부 편차, 분포 구조, 위도권역별 구성비까지 확인합니다. 작물을 고르면 모든 그래프가 바뀝니다.</p></div>
 <div class="chips" id="chips" role="group" aria-label="작물 선택" style="margin-bottom:24px"></div>
 
 <div class="card"><span class="no">GRAPH 05 · 히트맵</span><h3>지역 × 시점 재배면적 (첫 기록 = 100)</h3>
@@ -22,19 +29,350 @@
 <div class="card"><span class="no">GRAPH 06 · 산점도</span><h3>위도와 재배면적 변화</h3>
 <div class="grid2"><div class="box"><canvas id="c6" role="img" aria-label="시도 위도와 재배면적 변화율 산점도"></canvas></div><div class="exp"><b>그래프 설명</b><span id="e6"></span></div></div></div>
 
-<div class="warn">아래 그래프는 시군구 자료와 기후 시나리오(SSP) 자료를 연결하면 채워집니다.</div>
-<div class="cols" style="margin-bottom:24px">
-<div class="todo"><b>GRAPH 07 · 박스플롯</b><br>시군구 간 변화 편차 — 시군구 자료 연결 후</div>
-<div class="todo"><b>GRAPH 08 · 히스토그램</b><br>재배 중심 이동 거리 분포 — 시군구 자료 연결 후</div>
-<div class="todo"><b>GRAPH 09 · 도넛</b><br>SSP 시나리오별 적합 지역 구성비 — 전망 자료 연결 후</div>
+<div class="card"><span class="no">GRAPH 07 · 박스플롯</span><h3 id="t7">도별 시군구 재배면적 증감 편차 (1982 → 2007)</h3>
+<div class="grid2">
+  <div class="box"><canvas id="c7" role="img" aria-label="도별 시군구 재배면적 변화 박스플롯"></canvas></div>
+  <div class="exp"><b>그래프 설명</b><span id="e7"></span><div class="statrow" id="s7"></div></div>
+</div></div>
+
+<div class="card"><span class="no">GRAPH 08 · 히스토그램</span><h3 id="t8">시군구 재배면적 증감 분포 (1982 → 2007)</h3>
+<div class="grid2">
+  <div class="box"><canvas id="c8" role="img" aria-label="시군구 재배면적 증감 히스토그램"></canvas></div>
+  <div class="exp"><b>그래프 설명</b><span id="e8"></span><div class="statrow" id="s8"></div></div>
+</div></div>
+
+<div class="card"><span class="no">GRAPH 09 · 도넛 차트</span><h3 id="t9">작물별 토양적성 등급 구성비 (토양도 API) &amp; 위도권역 비교</h3>
+<div class="subchips" id="dmode" role="group" aria-label="도넛 보기 모드 선택">
+  <button type="button" class="subchip on" data-mode="soil">토양적성 등급 (토양도 API)</button>
+  <button type="button" class="subchip" data-mode="zone25">위도권역 1985 vs 2025</button>
+  <button type="button" class="subchip" data-mode="zone60">위도권역 1985 vs 2060 (추세 외삽)</button>
 </div>
+<div class="grid2">
+  <div class="box"><canvas id="c9" role="img" aria-label="작물별 토양적성 등급 및 위도권역 비중 도넛 차트"></canvas></div>
+  <div class="exp"><b>그래프 설명</b><span id="e9"></span><div class="statrow" id="s9"></div></div>
+</div></div>
+
+<div class="warn">GRAPH 07·08은 국립원예특작과학원 과수재배변동정보 API(8개 도 155개 시군구, 1982–2007), GRAPH 09는 국립농업과학원 토양도 기반 작물별 토양적성 통계정보 V2 API(15개 시도)를 연동했습니다.</div>
 <div class="next"><span style="color:var(--mut)">다음</span><a href="about.html">자료와 방법 확인하기 →</a></div>
 </main>
 <footer id="ftr"></footer>
 <script>
 PL.shell("analysis.html");PL.chartDefaults();
-const {D,Y,short,ser,mk,base}=PL;
+const {D,Y,MY,PAL,short,nf,ser,shares,mk,base}=PL;
+let curCrop=PL.getCrop(),donutMode="soil";
+
+/* Custom Chart.js plugin: draws whiskers, median line, and outlier dots on floating [q1, q3] bar */
+const boxWhiskerPlugin={
+ id:"boxWhisker",
+ afterDatasetsDraw(chart,args,pluginOptions){
+  const stats=pluginOptions&&pluginOptions.stats;
+  if(!stats||!stats.length)return;
+  const {ctx,scales:{x,y}}=chart;
+  const meta=chart.getDatasetMeta(0);
+  if(!meta||!meta.data)return;
+  ctx.save();
+  /* zero reference line */
+  if(y.min<0&&y.max>0){
+   const y0=y.getPixelForValue(0);
+   ctx.strokeStyle="rgba(242,240,234,0.28)";
+   ctx.setLineDash([4,4]);
+   ctx.lineWidth=1;
+   ctx.beginPath();
+   ctx.moveTo(chart.chartArea.left,y0);
+   ctx.lineTo(chart.chartArea.right,y0);
+   ctx.stroke();
+   ctx.setLineDash([]);
+  }
+  stats.forEach((st,i)=>{
+   const bar=meta.data[i];
+   if(!bar)return;
+   const cx=bar.x;
+   const bw=bar.width||24;
+   const hw=Math.min(14,bw*0.38);
+   const yWmin=y.getPixelForValue(st.w_min);
+   const yQ1=y.getPixelForValue(st.q1);
+   const yMed=y.getPixelForValue(st.med);
+   const yQ3=y.getPixelForValue(st.q3);
+   const yWmax=y.getPixelForValue(st.w_max);
+
+   /* whiskers */
+   ctx.strokeStyle="#9BE7FF";
+   ctx.lineWidth=1.8;
+   ctx.beginPath();
+   ctx.moveTo(cx,yWmax);ctx.lineTo(cx,yQ3);
+   ctx.moveTo(cx,yQ1);ctx.lineTo(cx,yWmin);
+   ctx.moveTo(cx-hw,yWmax);ctx.lineTo(cx+hw,yWmax);
+   ctx.moveTo(cx-hw,yWmin);ctx.lineTo(cx+hw,yWmin);
+   ctx.stroke();
+
+   /* median line */
+   ctx.strokeStyle="#F2F0EA";
+   ctx.lineWidth=2.6;
+   ctx.beginPath();
+   ctx.moveTo(cx-bw/2,yMed);
+   ctx.lineTo(cx+bw/2,yMed);
+   ctx.stroke();
+
+   /* outliers */
+   (st.outliers||[]).forEach(o=>{
+    const py=y.getPixelForValue(o.diff);
+    ctx.fillStyle=o.diff>=0?"#F2C46D":"#E68F7A";
+    ctx.beginPath();
+    ctx.arc(cx,py,3.8,0,Math.PI*2);
+    ctx.fill();
+   });
+  });
+  ctx.restore();
+ }
+};
+
+function renderBoxAndHist(crop){
+ const sg=D.sgg_shift&&D.sgg_shift[crop];
+ if(sg&&sg.by_sido&&sg.by_sido.length){
+  document.getElementById("t7").textContent=`도별 시군구 재배면적 증감 편차 (${sg.y0} → ${sg.y1})`;
+  const stats=sg.by_sido;
+  const labels=stats.map(s=>short(s.sido));
+  const boxData=stats.map(s=>[s.q1,s.q3]);
+  const allVals=stats.flatMap(s=>[s.min,s.max]);
+  const pad=Math.max(50,(Math.max(...allVals)-Math.min(...allVals))*0.08);
+  const cfg7={
+   type:"bar",
+   data:{labels,datasets:[{
+    label:"IQR (Q1~Q3)",
+    data:boxData,
+    backgroundColor:"rgba(155,231,255,0.28)",
+    borderColor:"#9BE7FF",
+    borderWidth:1.6,
+    borderSkipped:false,
+    barPercentage:0.55
+   }]},
+   options:{
+    ...base,
+    plugins:{
+     boxWhisker:{stats},
+     legend:{display:false},
+     tooltip:{
+      callbacks:{
+       title:items=>`${stats[items[0].dataIndex].sido} (${stats[items[0].dataIndex].count}개 시군구)`,
+       label:item=>{
+        const st=stats[item.dataIndex];
+        return [
+         `중앙값: ${st.med>=0?"+":""}${st.med}ha (Q1 ${st.q1} / Q3 ${st.q3})`,
+         `최대 증가: ${st.top.sgg} (${st.top.diff>=0?"+":""}${st.top.diff}ha)`,
+         `최대 감소: ${st.bot.sgg} (${st.bot.diff>=0?"+":""}${st.bot.diff}ha)`,
+         `이상치: ${(st.outliers||[]).length}개 시군구`
+        ];
+       }
+      }
+     }
+    },
+    scales:{
+     y:{
+      suggestedMin:Math.min(...allVals)-pad,
+      suggestedMax:Math.max(...allVals)+pad,
+      title:{display:true,text:`시군구 재배면적 증감 (ha, ${sg.y0}→${sg.y1})`}
+     }
+    }
+   },
+   plugins:[boxWhiskerPlugin]
+  };
+  mk("c7",cfg7);
+
+  /* find province with largest spread */
+  const wide=stats.slice().sort((a,b)=>(b.max-b.min)-(a.max-a.min))[0];
+  const topAll=sg.items[0],botAll=sg.items[sg.items.length-1];
+  document.getElementById("e7").textContent=
+   `${crop}: 8개 도 ${sg.active_count}개 시군구의 ${sg.y0}→${sg.y1}년 재배면적 변화 편차를 박스플롯(사분위수·수염·이상치)으로 나타냈습니다. `+
+   `도 내부 편차가 가장 큰 곳은 ${short(wide.sido)}(${wide.bot.sgg} ${wide.bot.diff}ha ~ ${wide.top.sgg} ${wide.top.diff>=0?"+":""}${wide.top.diff}ha)로, `+
+   `시도 합계만으로는 보이지 않는 내부 재배지 이동이 뚜렷합니다.`;
+  document.getElementById("s7").innerHTML=
+   `<span>최대 증가 <b>${short(topAll.sido)} ${topAll.sgg} (+${nf(topAll.diff)}ha)</b></span>`+
+   `<span>최대 감소 <b>${short(botAll.sido)} ${botAll.sgg} (${nf(botAll.diff)}ha)</b></span>`;
+
+  /* GRAPH 08: Histogram */
+  document.getElementById("t8").textContent=`시군구 재배면적 증감 분포 (${sg.y0} → ${sg.y1})`;
+  const diffs=sg.items.map(x=>x.diff);
+  const lo=Math.min(...diffs),hi=Math.max(...diffs);
+  /* symmetric clean bin width around 0 */
+  const span=Math.max(Math.abs(lo),Math.abs(hi));
+  const rawStep=span/5;
+  const step=rawStep>=500?Math.ceil(rawStep/100)*100:rawStep>=100?Math.ceil(rawStep/50)*50:rawStep>=20?Math.ceil(rawStep/10)*10:10;
+  const minEdge=Math.floor(lo/step)*step;
+  const maxEdge=Math.ceil(hi/step)*step;
+  const edges=[];
+  for(let e=minEdge;e<=maxEdge;e+=step)edges.push(e);
+  if(edges.length<4){edges.push(maxEdge+step);}
+  const bins=edges.slice(0,-1).map((e,i)=>({a:e,b:edges[i+1],items:[]}));
+  sg.items.forEach(it=>{
+   let idx=Math.floor((it.diff-minEdge)/step);
+   if(idx<0)idx=0;
+   if(idx>=bins.length)idx=bins.length-1;
+   bins[idx].items.push(it);
+  });
+  const hLabels=bins.map(b=>`${b.a>=0?"+":""}${b.a}~${b.b>=0?"+":""}${b.b}`);
+  const hCounts=bins.map(b=>b.items.length);
+  const hColors=bins.map(b=>b.b<=0?"rgba(230,143,122,0.78)":b.a>=0?"rgba(155,231,255,0.82)":"rgba(76,157,181,0.82)");
+  mk("c8",{
+   type:"bar",
+   data:{labels:hLabels,datasets:[{
+    label:"시군구 수",
+    data:hCounts,
+    backgroundColor:hColors,
+    borderColor:"#0A0B0D",
+    borderWidth:1,
+    barPercentage:1.0,
+    categoryPercentage:0.96
+   }]},
+   options:{
+    ...base,
+    plugins:{
+     legend:{display:false},
+     tooltip:{
+      callbacks:{
+       title:items=>`변화 구간: ${hLabels[items[0].dataIndex]} ha`,
+       label:item=>{
+        const list=bins[item.dataIndex].items;
+        const sample=list.slice(0,3).map(x=>`${short(x.sido)} ${x.sgg}(${x.diff>=0?"+":""}${x.diff}ha)`).join(", ");
+        return [`시군구 수: ${list.length}개`,sample?`대표: ${sample}`:"해당 없음"];
+       }
+      }
+     }
+    },
+    scales:{
+     x:{title:{display:true,text:"재배면적 증감 구간 (ha)"},ticks:{maxRotation:35,minRotation:20,font:{size:11}}},
+     y:{beginAtZero:true,title:{display:true,text:"시군구 수 (개)"}}
+    }
+   }
+  });
+  const upPct=((sg.up_count/sg.active_count)*100).toFixed(1);
+  document.getElementById("e8").textContent=
+   `${crop}: 분석 대상 ${sg.active_count}개 시군구 중 면적이 늘어난 곳은 ${sg.up_count}개(${upPct}%), 줄어든 곳은 ${sg.dn_count}개이며 중앙값은 ${sg.median_diff>=0?"+":""}${sg.median_diff}ha입니다. `+
+   `하늘색 막대(증가)의 긴 오른쪽 꼬리는 소수 주산지 시군구로의 집중·재편 현상을 보여줍니다.`;
+  document.getElementById("s8").innerHTML=
+   `<span>증가 시군구 <b>${sg.up_count}개 (${upPct}%)</b></span>`+
+   `<span>감소 시군구 <b>${sg.dn_count}개</b></span>`+
+   `<span>중앙값 <b>${sg.median_diff>=0?"+":""}${sg.median_diff}ha</b></span>`;
+ } else {
+  /* Fallback for 감귤 (제주 집중 품목 — 2011~2025 연차 시도 데이터 사용) */
+  const ann=D.annual_sido&&D.annual_sido[crop];
+  document.getElementById("t7").textContent=`주요 시도별 연차 재배면적 분포 (2011–2025, API)`;
+  const sidos=ann?Object.entries(ann.sidos).map(([s,arr])=>{
+   const v=arr.filter(x=>x!=null&&x>0).sort((a,b)=>a-b);
+   return v.length?{sido:s,vals:v,mean:v.reduce((a,b)=>a+b,0)/v.length}:null;
+  }).filter(Boolean).sort((a,b)=>b.mean-a.mean).slice(0,5):[];
+  const stats=sidos.map(o=>{
+   const v=o.vals,p=q=>v[Math.min(v.length-1,Math.floor((v.length-1)*q))];
+   return {sido:o.sido,count:v.length,min:v[0],w_min:v[0],q1:p(.25),med:p(.5),q3:p(.75),w_max:v[v.length-1],max:v[v.length-1],outliers:[],top:{sgg:"최대",diff:v[v.length-1]},bot:{sgg:"최소",diff:v[0]}};
+  });
+  const cfg7={
+   type:"bar",
+   data:{labels:stats.map(s=>short(s.sido)),datasets:[{label:"IQR",data:stats.map(s=>[s.q1,s.q3]),backgroundColor:"rgba(155,231,255,0.28)",borderColor:"#9BE7FF",borderWidth:1.6,borderSkipped:false,barPercentage:0.5}]},
+   options:{...base,plugins:{boxWhisker:{stats},legend:{display:false}},scales:{y:{type:"logarithmic",title:{display:true,text:"재배면적 (ha, 로그 스케일)"}}}},
+   plugins:[boxWhiskerPlugin]
+  };
+  mk("c7",cfg7);
+  document.getElementById("e7").textContent=
+   `${crop}: 내륙 시군구 API 기록이 없는 제주 집중 품목이므로 2011–2025년 시도별 연차 재배면적 분포를 표시했습니다. 제주가 2만 ha 이상으로 압도적이며 전남·경남·전북 등 내륙 소규모 재배가 뒤따릅니다.`;
+  document.getElementById("s7").innerHTML=`<span>자료 <b>NIHHS API 2011–2025 연차</b></span>`;
+
+  document.getElementById("t8").textContent=`제주 ${crop} 전년 대비 재배면적 증감 분포 (2012–2025)`;
+  const jeju=(ann&&ann.sidos["제주특별자치도"])||[];
+  const yoy=[];
+  for(let i=1;i<jeju.length;i++){if(jeju[i]!=null&&jeju[i-1]!=null)yoy.push(+(jeju[i]-jeju[i-1]).toFixed(1));}
+  const bins=[{l:"-500 미만",c:0,col:"rgba(230,143,122,0.78)"},{l:"-500~0",c:0,col:"rgba(230,143,122,0.6)"},{l:"0~+500",c:0,col:"rgba(155,231,255,0.8)"},{l:"+500 이상",c:0,col:"rgba(155,231,255,0.95)"}];
+  yoy.forEach(d=>{if(d<-500)bins[0].c++;else if(d<0)bins[1].c++;else if(d<500)bins[2].c++;else bins[3].c++;});
+  mk("c8",{type:"bar",data:{labels:bins.map(b=>b.l),datasets:[{label:"연도 수",data:bins.map(b=>b.c),backgroundColor:bins.map(b=>b.col),barPercentage:1,categoryPercentage:0.95}]},options:{...base,plugins:{legend:{display:false}},scales:{x:{title:{display:true,text:"전년 대비 면적 변화 (ha)"}},y:{beginAtZero:true,ticks:{stepSize:1},title:{display:true,text:"해당 연도 수"}}}}});
+  document.getElementById("e8").textContent=`${crop}: 최근 14년간 제주 감귤 재배면적의 전년 대비 증감 분포입니다. 대다수 연도가 ±500ha 범위 내에서 안정적으로 유지되고 있습니다.`;
+  document.getElementById("s8").innerHTML=`<span>관측 구간 <b>2012–2025 (${yoy.length}개년)</b></span>`;
+ }
+}
+
+function renderDonut(crop){
+ const soil=D.soil_suitability&&D.soil_suitability[crop];
+ if(donutMode==="soil"&&soil){
+  const labels=["최적지","적지","가능지","저위생산지"];
+  const vals=labels.map(k=>soil.grades[k]||0);
+  const tot=soil.total_eval||vals.reduce((a,b)=>a+b,0)||1;
+  const pcts=vals.map(v=>+(v/tot*100).toFixed(1));
+  const cols=["#9BE7FF","#4C9DB5","#F2C46D","#4A4E57"];
+  document.getElementById("t9").textContent=`${crop}(${soil.soil_crop_nm}) 토양적성 등급 구성비 (토양도 API)`;
+  mk("c9",{
+   type:"doughnut",
+   data:{
+    labels,
+    datasets:[{label:"토양적성 면적",data:pcts,backgroundColor:cols,borderColor:"#101215",borderWidth:2}]
+   },
+   options:{
+    ...base,
+    cutout:"56%",
+    plugins:{
+     legend:{position:"bottom",labels:{boxWidth:12,padding:14}},
+     tooltip:{
+      callbacks:{
+       label:c=>`${c.label}: ${c.parsed.toFixed(1)}% (${nf(vals[c.dataIndex])} ha)`
+      }
+     }
+    }
+   }
+  });
+  const bestPct=(pcts[0]+pcts[1]).toFixed(1);
+  const top3=(soil.top_regions||[]).slice(0,3).map(r=>`${short(r.region)}(${nf(r.best)}ha)`).join(" · ");
+  document.getElementById("e9").textContent=
+   `${crop}(토양도 분류: ${soil.soil_crop_nm}): 농촌진흥청 토양도 기반 작물별 토양적성 통계 API(${soil.region_count}개 시도, 평가 면적 ${nf(tot)}ha) 기준 `+
+   `최적지(${pcts[0]}%)와 적지(${pcts[1]}%) 합계는 ${bestPct}%, 가능지는 ${pcts[2]}%입니다. `+
+   (top3?`최적·적지 면적이 가장 넓은 시도는 ${top3} 순입니다.`:"");
+  document.getElementById("s9").innerHTML=
+   `<span>최적+적지 <b>${bestPct}%</b></span>`+
+   `<span>가능지 <b>${pcts[2]}%</b></span>`+
+   (soil.top_regions&&soil.top_regions[0]?`<span>1위 적지 <b>${short(soil.top_regions[0].region)} (${nf(soil.top_regions[0].best)}ha)</b></span>`:"");
+  return;
+ }
+ const donutIdx=donutMode==="zone60"?7:4;
+ document.getElementById("t9").textContent=`위도권역별 ${crop} 재배 비중 구성비 (1985 vs ${MY[donutIdx]})`;
+ const S=shares(crop);
+ const zones=D.zone_order||["북부권 (37°N+)","중부권 (36~37°N)","남부권 (34~36°N)","제주권 (34°N 미만)"];
+ const zmap=D.zone_map||{};
+ const sumByIdx=idx=>zones.map(z=>+D.regions.filter(r=>zmap[r]===z).reduce((a,r)=>a+(S[r][idx]||0),0).toFixed(1));
+ const v1985=sumByIdx(0);
+ const vSel=sumByIdx(donutIdx);
+ const yrLabel=MY[donutIdx]+(donutIdx>=5?" (추세 외삽)":" (실측)");
+ const zColors=["#9BE7FF","#4C9DB5","#F2C46D","#E68F7A"];
+ mk("c9",{
+  type:"doughnut",
+  data:{
+   labels:zones,
+   datasets:[
+    {label:`${yrLabel}`,data:vSel,backgroundColor:zColors,borderColor:"#101215",borderWidth:2},
+    {label:"1985 (실측)",data:v1985,backgroundColor:zColors.map(c=>c+"88"),borderColor:"#101215",borderWidth:2}
+   ]
+  },
+  options:{
+   ...base,
+   cutout:"42%",
+   plugins:{
+    legend:{position:"bottom",labels:{boxWidth:12,padding:14}},
+    tooltip:{
+     callbacks:{
+      label:c=>`${c.dataset.label} · ${c.label}: ${c.parsed.toFixed(1)}%`
+     }
+    }
+   }
+  }
+ });
+ const northDiff=+(vSel[0]-v1985[0]).toFixed(1);
+ const midDiff=+(vSel[1]-v1985[1]).toFixed(1);
+ const southDiff=+(vSel[2]-v1985[2]).toFixed(1);
+ document.getElementById("e9").textContent=
+  `${crop}: 안쪽 링은 1985년, 바깥쪽 링은 ${yrLabel} 기준 위도권역별 전국 비중(%)입니다. `+
+  `북부권(37°N+)은 ${v1985[0]}% → ${vSel[0]}%(${northDiff>=0?"+":""}${northDiff}%p), `+
+  `중부권은 ${v1985[1]}% → ${vSel[1]}%(${midDiff>=0?"+":""}${midDiff}%p), `+
+  `남부권은 ${v1985[2]}% → ${vSel[2]}%(${southDiff>=0?"+":""}${southDiff}%p)로 재편되었습니다.`;
+ document.getElementById("s9").innerHTML=
+  zones.map((z,i)=>`<span>${z.split(" ")[0]} <b>${v1985[i]}% → ${vSel[i]}%</b></span>`).join("");
+}
+
 function render(crop){
+ curCrop=crop;
  const s=ser(crop),rs=D.regions.filter(r=>s[r].some(v=>v>0)),g=document.getElementById("hm");
  g.style.gridTemplateColumns="90px repeat("+Y.length+",minmax(64px,1fr))";g.innerHTML='<div class="h"></div>'+Y.map(y=>`<div class="h">${y}</div>`).join("");
  let max=10;rs.forEach(r=>{const b=s[r].find(v=>v>0);s[r].forEach(v=>{if(b&&v!=null)max=Math.max(max,v/b*100)})});
@@ -43,8 +381,21 @@ function render(crop){
  const pts=D.regions.map(r=>{const b=s[r].find(v=>v>0),e=s[r][4];return(b&&e!=null)?{x:D.lat[r],y:+((e/b-1)*100).toFixed(0),r}:null}).filter(Boolean);
  mk("c6",{type:"scatter",data:{datasets:[{label:"시도",data:pts,backgroundColor:"#9BE7FF",pointRadius:6}]},options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${short(c.raw.r)}: 위도 ${c.raw.x}°, ${c.raw.y}%`}}},scales:{x:{title:{display:true,text:"시도 대표 위도 (°N)"}},y:{title:{display:true,text:"면적 변화율 (%, 첫 기록 → 2025)"}}}}});
  document.getElementById("e6").textContent=`${crop}: 위도가 높은 시도일수록 면적이 더 늘었는지 점으로 확인합니다. 점을 가리키면 시도별 값이 나옵니다. 시도 수가 적어 추세는 참고용입니다.`;
+ renderBoxAndHist(crop);
+ renderDonut(crop);
 }
-const c0=PL.getCrop();PL.chips(document.getElementById("chips"),c0,render);if(window.Chart)render(c0);
+
+document.querySelectorAll("#dmode .subchip").forEach(btn=>{
+ btn.onclick=()=>{
+  document.querySelectorAll("#dmode .subchip").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  donutMode=btn.dataset.mode;
+  renderDonut(curCrop);
+ };
+});
+
+PL.chips(document.getElementById("chips"),curCrop,render);
+if(window.Chart)render(curCrop);
 </script>
 </body>
 </html>

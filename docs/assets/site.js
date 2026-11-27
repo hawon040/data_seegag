@@ -90,7 +90,7 @@
       f.className = "ftr";
       f.innerHTML = '<div class="wrap"><div><span class="pl" style="font-size:26px;color:#F2F0EA">Polaris</span><p style="margin:6px 0 0">기후 변화와 과수 재배지의 이동을 데이터로 보여주는 사이트.<br>백석대학교 빅데이터학과 데이터시각화 과제</p></div>' +
         '<div><b>페이지</b>' + NAV.map(n => '<a href="' + n[0] + '">' + n[1] + "</a>").join("") + '</div>' +
-        '<div><b>자료</b><span>KOSIS 농작물생산조사</span><br><span>공공데이터포털 과수재배변동정보 (연결 예정)</span><br><a href="https://github.com/hawon040/data_seegag">GitHub 저장소</a></div></div>';
+        '<div><b>자료</b><span>KOSIS 농작물생산조사</span><br><span>국립원예특작과학원 과수재배변동정보 API</span><br><span>국립농업과학원 작물별 토양적성 통계 API</span><br><a href="https://github.com/hawon040/data_seegag">GitHub 저장소</a></div></div>';
     }
   }
   window.PL = { D, Y, MY, CROPS, PAL, NAV, short, nf, ser, totals, getCrop, setCrop, chips, shares, drawMap, chartDefaults, mk, base, shell };
