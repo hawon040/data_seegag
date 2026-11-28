@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&family=Space+Grotesk:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="assets/site.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="data.js"></script><script src="assets/map.js"></script><script src="assets/site.js"></script>
+<script src="data.js"></script><script src="assets/map.js"></script><script src="assets/site.js"></script><script src="assets/climate.js"></script>
 <style>
 .subchips{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 14px}
 .subchip{background:none;border:1px solid #3A3C40;color:var(--mut);border-radius:999px;padding:4px 12px;font:inherit;font-size:12px;cursor:pointer}
@@ -52,7 +52,24 @@
   <div class="exp"><b>그래프 설명</b><span id="e9"></span><div class="statrow" id="s9"></div></div>
 </div></div>
 
-<div class="warn">GRAPH 07·08은 국립원예특작과학원 과수재배변동정보 API(8개 도 155개 시군구, 1982–2007), GRAPH 09는 국립농업과학원 토양도 기반 작물별 토양적성 통계정보 V2 API(15개 시도)를 연동했습니다.</div>
+<div class="card"><span class="no">GRAPH 11 · 선 그래프 + 편차 막대</span><h3 id="t11">연도별 기온 변화 (1973–2025, 전국 평균)</h3>
+<div class="subchips" id="tseason" role="group" aria-label="기온 기간 선택">
+  <button type="button" class="subchip on" data-k="연평균">연평균</button>
+  <button type="button" class="subchip" data-k="봄">봄</button>
+  <button type="button" class="subchip" data-k="여름">여름</button>
+  <button type="button" class="subchip" data-k="가을">가을</button>
+  <button type="button" class="subchip" data-k="겨울">겨울</button>
+</div>
+<div class="subchips" id="tview" role="group" aria-label="기온 보기 방식 선택">
+  <button type="button" class="subchip on" data-k="value">기온 값</button>
+  <button type="button" class="subchip" data-k="anom">평년(1991–2020) 대비 편차</button>
+</div>
+<div class="grid2">
+  <div class="box"><canvas id="c11" role="img" aria-label="1973년부터 2025년까지 전국 평균기온과 10년 이동평균, 장기 추세"></canvas></div>
+  <div class="exp"><b>그래프 설명</b><span id="e11"></span><div class="statrow" id="s11"></div></div>
+</div></div>
+
+<div class="warn">GRAPH 07·08은 국립원예특작과학원 과수재배변동정보 API(8개 도 155개 시군구, 1982–2007), GRAPH 09는 국립농업과학원 토양도 기반 작물별 토양적성 통계정보 V2 API(15개 시도)를 연동했습니다. GRAPH 11은 기상청 전국 평균기온(62개 지점, e-나라지표 '기온 추이')이며 작물 선택과 관계없이 같습니다.</div>
 <div class="next"><span style="color:var(--mut)">다음</span><a href="about.html">자료와 방법 확인하기 →</a></div>
 </main>
 <footer id="ftr"></footer>
@@ -394,8 +411,74 @@ document.querySelectorAll("#dmode .subchip").forEach(btn=>{
  };
 });
 
+/* GRAPH 11: 연도별 기온 변화 — 작물과 무관한 전국 평균기온 (assets/climate.js) */
+const TCROP=[1985,1995,2005,2015,2025];               // 과수 조사 연도: 숫자를 그래프에 직접 표시
+let tSeason="연평균",tView="value",tMaxYear=null;
+const f1=v=>(Math.round(v*10)/10).toFixed(1);
+const sgn=(v,d=1)=>{const p=10**d,r=Math.round(v*p)/p;return(r>0?"+":r<0?"-":"±")+Math.abs(r).toFixed(d);};
+function tStats(v,ys){
+ const n=v.length,mx=ys.reduce((a,b)=>a+b)/n,my=v.reduce((a,b)=>a+b)/n;
+ const slope=ys.reduce((s,x,i)=>s+(x-mx)*(v[i]-my),0)/ys.reduce((s,x)=>s+(x-mx)**2,0);   // 최소제곱 직선
+ const base=v.filter((_,i)=>ys[i]>=1991&&ys[i]<=2020),normal=base.reduce((a,b)=>a+b)/base.length; // 평년
+ const ma=v.map((_,i)=>i<9?null:v.slice(i-9,i+1).reduce((a,b)=>a+b)/10);                    // 10년 이동평균
+ const f10=v.slice(0,10).reduce((a,b)=>a+b)/10,l10=v.slice(-10).reduce((a,b)=>a+b)/10,max=Math.max(...v);
+ return{slope,icpt:my-slope*mx,normal,ma,f10,l10,max,maxYear:ys[v.indexOf(max)]};
+}
+const tLabels={id:"tLabels",afterDatasetsDraw(c){
+ const ys=KMA_TEMP.years,meta=c.getDatasetMeta(0),data=c.data.datasets[0].data,ctx=c.ctx;
+ ctx.save();ctx.font="600 11px 'Space Grotesk','Noto Sans KR',sans-serif";ctx.textAlign="center";ctx.fillStyle="#F2F0EA";
+ ys.forEach((y,i)=>{
+  const crop=TCROP.includes(y),top=y===tMaxYear;if(!crop&&!top)return;
+  const el=meta.data[i];if(!el)return;
+  const v=data[i],up=tView==="value"||v>=0;
+  ctx.fillText((tView==="value"?f1(v)+"℃":sgn(v))+(top&&!crop?" 최고":""),el.x,up?el.y-10:el.y+18);
+ });
+ ctx.restore();
+}};
+function renderTemp(){
+ if(!window.KMA_TEMP)return;
+ const ys=KMA_TEMP.years,v=KMA_TEMP[tSeason],s=tStats(v,ys);tMaxYear=s.maxYear;
+ const tick={callback:(val,i)=>ys[i]%5===0?ys[i]:"",autoSkip:false,maxRotation:0};
+ let datasets,yScale;
+ if(tView==="value"){
+  datasets=[
+   {type:"line",label:`${tSeason} 기온`,data:v,borderColor:"#6B7C82",borderWidth:1,tension:0,
+    pointRadius:ys.map(y=>TCROP.includes(y)?4.5:2),pointBackgroundColor:ys.map(y=>TCROP.includes(y)?"#F2F0EA":"#6B7C82"),pointBorderWidth:0,order:2},
+   {type:"line",label:"10년 이동평균",data:s.ma,borderColor:"#9BE7FF",borderWidth:2.5,pointRadius:0,tension:0,order:1},
+   {type:"line",label:"장기 추세",data:ys.map(y=>s.icpt+s.slope*y),borderColor:"#F2C46D",borderWidth:1.5,borderDash:[6,4],pointRadius:0,order:0}];
+  yScale={min:Math.floor(Math.min(...v)-0.5),max:Math.ceil(Math.max(...v)+0.8),ticks:{callback:t=>t+"℃"},title:{display:true,text:"평균기온 (℃)"}};
+ }else{
+  const an=v.map(x=>x-s.normal),m=Math.max(...an.map(Math.abs));
+  datasets=[{type:"bar",label:"평년 대비 편차",data:an,backgroundColor:an.map(a=>a>=0?"#E68F7A":"#4C9DB5"),borderRadius:2,barPercentage:.85,categoryPercentage:.95}];
+  yScale={min:-Math.ceil(m+0.4),max:Math.ceil(m+0.4),ticks:{callback:t=>(t>0?"+":"")+t+"℃"},title:{display:true,text:`평년(${f1(s.normal)}℃) 대비 (℃)`}};
+ }
+ mk("c11",{type:"line",data:{labels:ys,datasets},plugins:[tLabels],options:{...base,interaction:{mode:"index",intersect:false},
+  plugins:{...base.plugins,legend:{display:tView==="value",labels:{boxWidth:12,sort:(a,b)=>a.datasetIndex-b.datasetIndex}},
+   tooltip:{filter:it=>it.datasetIndex===0,callbacks:{title:it=>it[0].label+"년",label:it=>{const raw=v[it.dataIndex];return` ${f1(raw)}℃ (평년 대비 ${sgn(raw-s.normal)}℃)`;}}}},
+  scales:{x:{grid:{display:false},ticks:tick},y:yScale}}});
+ const at=y=>v[ys.indexOf(y)];
+ document.getElementById("t11").textContent=`연도별 ${tSeason} 기온 변화 (1973–2025, 전국 평균)`;
+ document.getElementById("e11").textContent=
+  `${tSeason} 기온은 1973~2025년 동안 10년마다 ${sgn(s.slope*10,2)}℃씩 올랐습니다. `+
+  `1973~82년 평균 ${s.f10.toFixed(2)}℃에서 2016~25년 평균 ${s.l10.toFixed(2)}℃로 ${sgn(s.l10-s.f10,2)}℃ 높아졌고, `+
+  `과수 조사 연도로 보면 1985년 ${f1(at(1985))}℃ → 2025년 ${f1(at(2025))}℃입니다. 가장 따뜻했던 해는 ${s.maxYear}년(${f1(s.max)}℃)입니다.`+
+  (tSeason==="겨울"?" 겨울은 그해 12월~다음 해 2월 평균입니다.":"")+
+  (tView==="anom"?" 막대가 빨가면 평년(1991–2020)보다 따뜻했던 해, 파라면 추웠던 해입니다.":" 흰 점은 과수 조사 연도, 하늘색 선은 10년 이동평균, 노란 점선은 장기 추세입니다.");
+ document.getElementById("s11").innerHTML=
+  `<span>10년마다 <b>${sgn(s.slope*10,2)}℃</b></span><span>1973–82 → 2016–25 <b>${f1(s.f10)} → ${f1(s.l10)}℃</b></span>`+
+  `<span>최고 <b>${s.maxYear}년 ${f1(s.max)}℃</b></span><span>평년 <b>${f1(s.normal)}℃</b></span>`;
+}
+[["tseason",k=>tSeason=k],["tview",k=>tView=k]].forEach(([id,set])=>{
+ document.querySelectorAll(`#${id} .subchip`).forEach(btn=>{
+  btn.onclick=()=>{
+   document.querySelectorAll(`#${id} .subchip`).forEach(b=>b.classList.remove("on"));
+   btn.classList.add("on");set(btn.dataset.k);renderTemp();
+  };
+ });
+});
+
 PL.chips(document.getElementById("chips"),curCrop,render);
-if(window.Chart)render(curCrop);
+if(window.Chart){render(curCrop);renderTemp();}
 </script>
 </body>
 </html>

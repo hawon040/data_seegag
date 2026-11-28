@@ -55,7 +55,7 @@
     const S = shares(crop), vals = D.regions.map(r => S[r][i] || 0), mx = Math.max.apply(null, vals.concat([1]));
     const col = v => { const t = Math.sqrt(v / mx), a = [22, 38, 44], b = [155, 231, 255]; return "rgb(" + a.map((x, j) => Math.round(x + (b[j] - x) * t)).join(",") + ")"; };
     if (!svg.children.length) {
-      svg.innerHTML = D.regions.filter(r => KMAP.p[r]).map(r => '<path data-r="' + r + '" d="' + KMAP.p[r] + '"><title>' + short(r) + '</title></path>').join("");
+      svg.innerHTML = D.regions.filter(r => KMAP.p[r]).map(r => '<path data-r="' + r + '" d="' + KMAP.p[r] + '" aria-label="' + short(r) + '"></path>').join("");
       if (opt.onPick) svg.querySelectorAll("path").forEach(p => { p.onmouseenter = () => opt.onPick(p.dataset.r); p.onclick = () => opt.onPick(p.dataset.r); });
     }
     svg.querySelectorAll("path").forEach(p => {
@@ -63,6 +63,17 @@
     });
     return { S, mx };
   }
+
+  /* 지도 말풍선이 가리킬 시도 안쪽 기준점 (map.js 좌표계 92×100).
+     map.js 경로에서 다른 시도와 겹치는 부분을 뺀 뒤 가장 안쪽 점(polylabel)을 계산한 값이라
+     경기(서울 둘러쌈)·경북(대구 둘러쌈)처럼 가운데가 빈 시도도 제 영역 안을 가리킵니다. */
+  const ANCHOR = {
+    "서울특별시": [35.5, 20.2], "부산광역시": [65.7, 60.9], "대구광역시": [58.3, 49.9], "인천광역시": [31.0, 20.2],
+    "광주광역시": [33.0, 62.4], "대전광역시": [41.1, 41.1], "울산광역시": [67.1, 55.2], "세종특별자치시": [39.4, 38.4],
+    "경기도": [41.7, 23.4], "강원특별자치도": [54.9, 18.2], "충청북도": [45.2, 32.5], "충청남도": [32.8, 36.8],
+    "전북특별자치도": [38.1, 51.7], "전라남도": [39.6, 63.7], "경상북도": [61.5, 39.0], "경상남도": [50.2, 58.3],
+    "제주특별자치도": [29.0, 93.3]
+  };
 
   /* chart defaults */
   function chartDefaults() {
@@ -90,8 +101,8 @@
       f.className = "ftr";
       f.innerHTML = '<div class="wrap"><div><span class="pl" style="font-size:26px;color:#F2F0EA">Polaris</span><p style="margin:6px 0 0">기후 변화와 과수 재배지의 이동을 데이터로 보여주는 사이트.<br>백석대학교 빅데이터학과 데이터시각화 과제</p></div>' +
         '<div><b>페이지</b>' + NAV.map(n => '<a href="' + n[0] + '">' + n[1] + "</a>").join("") + '</div>' +
-        '<div><b>자료</b><span>KOSIS 농작물생산조사</span><br><span>국립원예특작과학원 과수재배변동정보 API</span><br><span>국립농업과학원 작물별 토양적성 통계 API</span><br><a href="https://github.com/hawon040/data_seegag">GitHub 저장소</a></div></div>';
+        '<div><b>자료</b><span>KOSIS 농작물생산조사</span><br><span>기상청 전국 평균기온 (e-나라지표)</span><br><span>국립원예특작과학원 과수재배변동정보 API</span><br><span>국립농업과학원 작물별 토양적성 통계 API</span><br><a href="https://github.com/hawon040/data_seegag">GitHub 저장소</a></div></div>';
     }
   }
-  window.PL = { D, Y, MY, CROPS, PAL, NAV, short, nf, ser, totals, getCrop, setCrop, chips, shares, drawMap, chartDefaults, mk, base, shell };
+  window.PL = { D, Y, MY, CROPS, PAL, NAV, short, nf, ser, totals, getCrop, setCrop, chips, shares, drawMap, ANCHOR, chartDefaults, mk, base, shell };
 })();
