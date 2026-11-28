@@ -19,7 +19,11 @@
   <div class="card" style="margin:0">
     <span class="no">GRAPH 10 · 지도</span>
     <h3 id="mtitle"></h3>
-    <svg id="mapsvg" viewBox="0 0 92 100" role="img" aria-label="시도별 과수 재배 비중 지도" style="width:100%;max-height:600px;background:#0C0E10;border-radius:10px"></svg>
+    <div class="mapwrap" id="mapwrap">
+      <svg id="mapsvg" viewBox="0 0 92 100" role="img" aria-label="시도별 과수 재배 비중 지도" style="width:100%;max-height:600px;background:#0C0E10;border-radius:10px;display:block"></svg>
+      <span class="mdot" id="mdot" aria-hidden="true"></span>
+      <div class="mlabel" id="mlabel" role="tooltip" aria-live="polite"></div>
+    </div>
     <div class="slw"><button class="btn" id="play" type="button" aria-label="재생">▶ 재생</button><input id="yr" type="range" min="0" max="7" step="1" value="4" aria-label="연도"></div>
     <div class="yrl" id="yrl"></div>
   </div>
@@ -39,13 +43,39 @@
 <script>
 PL.shell("map.html");
 const {D,MY,short,nf,ser}=PL;
-let crop=PL.getCrop(),sel=null,timer=null;
+let crop=PL.getCrop(),sel=null,timer=null,hover=null,lastS=null;
 const yr=document.getElementById("yr"),svg=document.getElementById("mapsvg");
+const wrap=document.getElementById("mapwrap"),mlabel=document.getElementById("mlabel"),mdot=document.getElementById("mdot");
+/* 시도 위에 고정되는 말풍선: 커서를 따라가지 않고 그 시도의 기준점(PL.ANCHOR)을 가리킨다 */
+function label(){
+ if(!hover||!lastS||!PL.ANCHOR[hover]){mlabel.classList.remove("show");mdot.classList.remove("show");return;}
+ const i=+yr.value,S=lastS,v=S[hover][i],a=S[hover][0],f=i>=5,ha=i<5?ser(crop)[hover][i]:null;
+ const rank=v==null?null:D.regions.filter(r=>(S[r][i]||0)>v).length+1;
+ const ch=(v!=null&&a!=null)?v-a:null,cls=ch==null?"":ch>=0.05?"up":ch<=-0.05?"dn":"";
+ mlabel.innerHTML=`<div class="hd"><span class="nm">${short(hover)}</span><span${f?' class="fc"':""}>${MY[i]}년${f?" · 예측":""}</span></div>`+
+  `<div><span class="v">${v==null?"–":v.toFixed(1)+"%"}</span>전국 ${crop} 재배 비중</div>`+
+  `<div>1985년 대비 ${ch==null?"자료 없음":`<span class="${cls}">${ch>=0?"+":""}${ch.toFixed(1)}%p</span>`}${rank?` · 전국 ${rank}위`:""}</div>`+
+  (ha!=null?`<div>재배면적 ${nf(ha)}ha</div>`:"");
+ /* 지도 좌표(92×100) → 화면 좌표 */
+ const pt=svg.createSVGPoint();[pt.x,pt.y]=PL.ANCHOR[hover];
+ const sp=pt.matrixTransform(svg.getScreenCTM()),wr=wrap.getBoundingClientRect();
+ const ax=sp.x-wr.left,ay=sp.y-wr.top,lw=mlabel.offsetWidth,lh=mlabel.offsetHeight,gap=12;
+ const left=Math.min(Math.max(ax-lw/2,4),wr.width-lw-4),below=ay-lh-gap<4;
+ mlabel.style.left=left+"px";mlabel.style.top=(below?ay+gap:ay-lh-gap)+"px";
+ mlabel.style.setProperty("--tx",Math.min(Math.max(ax-left,14),lw-14)+"px");
+ mlabel.classList.toggle("below",below);mlabel.classList.add("show");
+ mdot.style.left=ax+"px";mdot.style.top=ay+"px";mdot.classList.add("show");
+}
+svg.addEventListener("mouseleave",()=>{hover=null;label();});
+/* 지도·순위 밖을 누르면 닫기 (순위 버튼은 클릭 중에 다시 그려지므로 composedPath로 판단) */
+document.addEventListener("click",e=>{if(!e.composedPath().some(n=>n===svg||n.id==="rank")){hover=null;label();}});
+window.addEventListener("resize",label);
 function tip(){const el=document.getElementById("tip");if(!sel)return;const S=PL.shares(crop),i=+yr.value,v=S[sel][i],a=S[sel][0],ha=ser(crop)[sel][Math.min(i,4)];
  el.innerHTML=`<b>${short(sel)}</b> · ${MY[i]}년<br>비중 ${v==null?"자료 없음":v.toFixed(1)+"%"}${a!=null?` (1985년 ${a.toFixed(1)}%)`:""}${i<5&&ha!=null?`<br>재배면적 ${nf(ha)}ha`:""}${i>=5?"<br>예측값(추세 외삽)":""}`;}
-function pick(r){sel=r;draw();}
+function pick(r){sel=r;hover=r;draw();}
 function draw(){
  const i=+yr.value,{S,mx}=PL.drawMap(svg,crop,i,{sel,onPick:pick}),f=i>=5;
+ lastS=S;
  document.getElementById("mtitle").innerHTML=`${crop} 재배 비중 · ${MY[i]}년`+(f?'<span class="badge">예측 · 추세 외삽</span>':"");
  document.getElementById("yrl").innerHTML=MY.map((y,j)=>`<span class="${j>=5?"f ":""}${j===i?"on":""}">${y}</span>`).join("");
  document.getElementById("leg").innerHTML=`<span>0%</span><span>${mx.toFixed(1)}%</span>`;
@@ -54,7 +84,7 @@ function draw(){
  document.querySelectorAll("#rank .rk").forEach(b=>b.onclick=()=>pick(b.dataset.r));
  const gw=D.regions[0],d=(S[gw][i]||0)-(S[gw][0]||0);
  document.getElementById("e10").textContent=`${MY[i]}년 ${crop} 비중이 가장 큰 곳은 ${short(top[0])} ${(S[top[0]][i]||0).toFixed(1)}%입니다(1985년은 ${short(top0)} ${(S[top0][0]||0).toFixed(1)}%). 강원은 1985년 대비 ${d>=0?"+":""}${d.toFixed(1)}%p 변했습니다.`+(f?" 이 구간은 직선 추세를 연장한 값입니다.":"");
- tip();
+ tip();label();
 }
 yr.oninput=()=>{stop();draw();};
 function stop(){if(timer){clearInterval(timer);timer=null;const p=document.getElementById("play");p.textContent="▶ 재생";p.setAttribute("aria-label","재생");}}

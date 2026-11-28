@@ -103,3 +103,16 @@ a{color:inherit;text-decoration:none}
 .ftr .wrap{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:24px}
 @media(max-width:700px){.ftr .wrap{grid-template-columns:1fr}}
 .ftr b{color:var(--fg);display:block;margin-bottom:8px;font-weight:500}.ftr a{display:block;padding:3px 0}.ftr a:hover{color:var(--ac)}
+/* map hover label — 시도 위에 고정되는 말풍선 */
+.mapwrap{position:relative}
+.mlabel{position:absolute;left:0;top:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .12s;white-space:nowrap;background:#12161B;border:1px solid #333A42;border-radius:10px;padding:9px 12px 10px;font-size:12px;line-height:1.55;color:var(--mut);box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.mlabel.show{opacity:1}
+.mlabel::after{content:"";position:absolute;left:var(--tx,50%);top:100%;margin-left:-7px;border:7px solid transparent;border-top-color:#12161B}
+.mlabel.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#12161B}
+.mlabel .hd{display:flex;justify-content:space-between;gap:14px;align-items:baseline}
+.mlabel .nm{color:var(--fg);font-size:14px;font-weight:700}
+.mlabel .v{color:var(--fg);font-family:'Space Grotesk','Noto Sans KR',sans-serif;font-size:20px;font-weight:700;margin-right:4px}
+.mlabel .up{color:var(--ac);font-weight:700}.mlabel .dn{color:#FF8A8A;font-weight:700}
+.mlabel .fc{color:var(--warn)}
+.mdot{position:absolute;z-index:4;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#F2F0EA;border:2px solid #0A0B0D;pointer-events:none;opacity:0;transition:opacity .12s}
+.mdot.show{opacity:1}
